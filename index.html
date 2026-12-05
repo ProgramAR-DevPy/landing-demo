@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodificAr Dev · Dashboard operativo</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+/* =====================================================================
+   RESUMEN DE CAMBIOS (versión 2)
+   1. TIPOGRAFÍA  → escala modular de 6 tamaños (12/14/16/20/32-40) y 3 pesos
+                    (400/600/700). Antes había 11, 11.5, 12, 12.5, 13, 13.5, 14,
+                    15, 18, 20 y 44 px: demasiados valores muy cercanos que no
+                    marcaban jerarquía real.
+   2. ESPACIADO   → todo sale de tokens múltiplos de 8px (--s-1 … --s-6).
+                    El único medio paso permitido es 4px (--s-half), solo para
+                    separar ícono y texto.
+   3. RESPONSIVE  → mobile-first: los estilos base son para celular y se
+                    amplían con min-width. La tabla pasa a "tarjetas" en
+                    pantallas chicas en vez de obligar a hacer scroll lateral.
+   4. COLOR       → exactamente 3 colores (ver tokens). Estado y variación ya no
+                    dependen del color: llevan ícono/flecha + texto.
+   5. ACCESIBILIDAD → todo texto ≥ 4.5:1 (verificado con script), botones de
+                    40–48px de alto, foco visible, prefers-reduced-motion.
+   ===================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- CAMBIO 4: paleta reducida a 3 colores ----------
+     COLOR 1 · Neutro (escala de grises azulados, una sola familia):
+       fondos, bordes y textos.
+     COLOR 2 · Acento azul: acción, selección, serie actual, positivo.
+     COLOR 3 · Alerta coral: negativo y bloqueado.
+     Se eliminaron el verde, el ámbar, el violeta (logo) y el gris #6b7280,
+     que además NO pasaba contraste (3.6:1 sobre la tarjeta). */
+  --bg:        #0b0c0f;
+  --surface:   #14161b;
+  --surface-2: #1a1d24;
+  --border:    #2a2e38;   /* decorativo: no es texto, no exige 4.5:1 */
+  --text:      #eceef2;   /* texto principal  */
+  --text-2:    #a3a9b5;   /* texto secundario (reemplaza a --text-2 y --text-3) */
+
+  --accent:      #338ced; /* relleno / líneas / bordes */
+  --accent-text: #6aabf1; /* versión clara del mismo azul para TEXTO sobre oscuro */
+  --alert:       #ff8586;
+
+  /* ---------- CAMBIO 1: escala tipográfica ----------
+     Razón aprox. 1.25 entre pasos, expresada en rem (respeta el zoom del
+     usuario, a diferencia de px). */
+  --fs-xs: 0.75rem;    /* 12px · etiquetas, ayudas, ejes, encabezados de tabla */
+  --fs-sm: 0.875rem;   /* 14px · texto de tabla, labels de KPI, botones */
+  --fs-md: 1rem;       /* 16px · títulos de tarjeta, texto base */
+  --fs-lg: 1.25rem;    /* 20px · título de página */
+  --fs-kpi: clamp(2rem, 1.5rem + 2.2vw, 2.5rem); /* 32→40px fluido: el dato protagonista */
+  --lh-tight: 1.15;    /* números grandes */
+  --lh-head:  1.3;     /* títulos */
+  --lh-body:  1.5;     /* lectura */
+
+  /* ---------- CAMBIO 2: escala de espaciado de 8px ---------- */
+  --s-half: 0.25rem;   /* 4px  · solo micro-separaciones ícono/texto */
+  --s-1: 0.5rem;       /* 8px  */
+  --s-2: 1rem;         /* 16px */
+  --s-3: 1.5rem;       /* 24px */
+  --s-4: 2rem;         /* 32px */
+  --s-5: 2.5rem;       /* 40px */
+  --s-6: 3rem;         /* 48px */
+
+  --radius: 1rem;      /* 16px */
+  --radius-sm: 0.5rem; /* 8px  */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); }
+body {
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+/* Utilidad: oculto visualmente pero disponible para lectores de pantalla */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+/* CAMBIO 3 (mobile-first): base = celular. Padding lateral de 16px. */
+.wrap { max-width: 80rem; margin: 0 auto; padding: var(--s-3) var(--s-2) var(--s-6); }
+
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* ---------- Header ----------
+   Móvil: una columna (marca arriba, controles abajo, a ancho completo). */
+header { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
+.brand { display: flex; align-items: center; gap: var(--s-2); }
+.logo {
+  flex: none; width: var(--s-5); height: var(--s-5); border-radius: var(--radius-sm);
+  background: var(--accent);               /* CAMBIO 4: antes degradé azul→violeta (2 colores extra) */
+  color: var(--bg);                        /* #0b0c0f sobre #338ced = 5.7:1 */
+  display: grid; place-items: center;
+  font: 700 var(--fs-md)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+h1 { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-head); letter-spacing: -0.01em; }
+.sub { color: var(--text-2); font-size: var(--fs-sm); }
+
+.controls { display: flex; flex-direction: column; gap: var(--s-1); }
+.tag {
+  align-self: flex-start;
+  font-size: var(--fs-xs); color: var(--text-2);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: var(--s-half) var(--s-1); background: var(--surface);
+}
+.segmented {
+  display: flex; padding: var(--s-half); gap: var(--s-half);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.segmented button {
+  flex: 1;                                   /* móvil: los 3 botones se reparten el ancho */
+  appearance: none; border: 0; background: transparent; color: var(--text-2);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  min-height: var(--s-5);                    /* 40px + 4px de padding por lado = 48px: objetivo táctil cómodo */
+  padding: 0 var(--s-2); border-radius: var(--radius-sm); cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.segmented button:hover { color: var(--text); }
+/* CAMBIO 5: antes texto blanco sobre #338ced = 3.4:1 (falla AA). Ahora texto oscuro = 5.7:1 */
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+
+/* ---------- KPI ----------
+   Móvil: 1 columna. ≥720px: 3 columnas. */
+.kpis { display: grid; grid-template-columns: 1fr; gap: var(--s-2); margin-bottom: var(--s-2); }
+.kpi {
+  appearance: none; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--s-3);
+  transition: border-color .15s, background .15s;
+}
+.kpi:hover { background: var(--surface-2); }
+.kpi[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+/* CAMBIO 1: jerarquía clara dentro de la tarjeta → label (14/600 gris) < valor (32-40/700) > pie (12/400 gris) */
+.kpi-label { color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-head); }
+.kpi-value {
+  font-size: var(--fs-kpi); font-weight: 700; line-height: var(--lh-tight); letter-spacing: -0.02em;
+  margin: var(--s-1) 0 var(--s-2);
+  font-variant-numeric: tabular-nums;        /* los dígitos no "bailan" al cambiar de período */
+}
+.kpi-value small {
+  font-size: var(--fs-md); font-weight: 600; color: var(--text-2); letter-spacing: 0;
+  margin-right: var(--s-half);
+}
+.kpi-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); color: var(--text-2); font-size: var(--fs-xs); }
+
+/* Variación: 3 estados sin verde/rojo. La dirección la dan la flecha y el signo, no solo el color. */
+.delta {
+  display: inline-flex; align-items: center; gap: var(--s-half);
+  font-size: var(--fs-xs); font-weight: 600;
+  padding: var(--s-half) var(--s-1); border-radius: 999px; font-variant-numeric: tabular-nums;
+}
+.delta.up   { color: var(--accent-text); background: rgba(51,140,237,.16); }
+.delta.down { color: var(--alert);       background: rgba(255,133,134,.14); }
+.delta.flat { color: var(--text-2);      background: rgba(163,169,181,.14); }
+
+/* ---------- Tarjetas ---------- */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: var(--s-2);   /* móvil: 16px; desktop: 24px */
+  margin-bottom: var(--s-2);
+}
+.card-head { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-2); }
+.card h2 { font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-head); }
+.card .hint { color: var(--text-2); font-size: var(--fs-xs); margin-top: var(--s-half); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); color: var(--text-2); font-size: var(--fs-xs); }
+.legend span { display: inline-flex; align-items: center; gap: var(--s-1); }
+.sw { width: var(--s-3); height: 0; border-top: 3px solid var(--accent); border-radius: 2px; }
+.sw.prev { border-top: 2px dashed var(--text-2); }
+.ghost {
+  appearance: none; background: transparent; border: 1px solid var(--border); color: var(--text-2);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  min-height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--radius-sm); cursor: pointer;
+}
+.ghost:hover { color: var(--text); border-color: var(--text-2); }
+
+/* CAMBIO 3: la altura del gráfico se adapta (menos alto en celular) */
+.chart-box { position: relative; height: 15rem; }          /* 240px */
+.chart-table { display: none; max-height: 15rem; overflow: auto; }
+
+/* ---------- Tablas ---------- */
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: var(--s-1) var(--s-2); text-align: left; }
+th {
+  color: var(--text-2);                    /* antes #6b7280 (3.6:1, no pasaba) → 7:1 */
+  font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
+  border-bottom: 1px solid var(--border); background: var(--surface);
+}
+td { border-bottom: 1px solid var(--border); font-size: var(--fs-sm); line-height: var(--lh-body); }
+tbody tr:last-child td { border-bottom: 0; }
+.num { text-align: right; }
+.muted { color: var(--text-2); }
+.proj { font-weight: 600; }
+.type {
+  display: inline-block; font-size: var(--fs-xs); color: var(--text-2);
+  border: 1px solid var(--border); padding: 0 var(--s-1); border-radius: var(--radius-sm);
+}
+/* Estado: ícono + texto. Los colores son solo refuerzo (acento / neutro / alerta). */
+.status { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 600; }
+.status i {
+  font-style: normal; width: var(--s-2); height: var(--s-2); border-radius: 50%;
+  display: grid; place-items: center; font-size: 0.625rem; font-weight: 700; color: var(--bg);
+}
+.s-ok  i { background: var(--accent); }
+.s-run i { background: var(--text-2); }
+.s-rev i { background: transparent; color: var(--text-2); box-shadow: 0 0 0 1.5px var(--text-2) inset; }
+.s-blk i { background: var(--alert); }
+
+/* CAMBIO 3: en móvil la tabla de detalle se muestra como lista de tarjetas.
+   Cada celda trae su etiqueta en data-label. Los roles ARIA (puestos en el HTML)
+   mantienen la semántica de tabla aunque el CSS use display:block. */
+.detail thead {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);   /* visible solo para lectores */
+}
+.detail, .detail tbody, .detail tr, .detail td { display: block; }
+.detail tr { padding: var(--s-1) 0; border-bottom: 1px solid var(--border); }
+.detail tbody tr:last-child { border-bottom: 0; }
+.detail td {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--s-2);
+  padding: var(--s-half) 0; border: 0; text-align: right;
+}
+.detail td::before {
+  content: attr(data-label); flex: none;
+  color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
+}
+.detail td.proj { font-size: var(--fs-md); }
+.table-scroll { overflow-x: auto; }
+
+footer { color: var(--text-2); font-size: var(--fs-xs); text-align: center; margin-top: var(--s-4); }
+
+/* =====================================================================
+   CAMBIO 3: breakpoints (mobile-first → siempre min-width)
+   ===================================================================== */
+
+/* ≥ 640px · tablet chica: header en fila, gráfico más alto */
+@media (min-width: 40em) {
+  .wrap { padding: var(--s-4) var(--s-3) var(--s-6); }
+  header { flex-direction: row; align-items: center; justify-content: space-between; }
+  .controls { flex-direction: row; align-items: center; gap: var(--s-2); }
+  .tag { align-self: auto; }
+  .segmented button { flex: none; }
+  .card { padding: var(--s-3); margin-bottom: var(--s-2); }
+  .card-head { flex-direction: row; justify-content: space-between; align-items: flex-start; margin-bottom: var(--s-3); }
+  .chart-box { height: 21.25rem; }                                  /* 340px */
+  .chart-table { max-height: 21.25rem; }
+}
+
+/* ≥ 720px · la tabla vuelve a ser tabla y los KPI van en 3 columnas */
+@media (min-width: 45em) {
+  .kpis { grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+  .detail { display: table; }
+  .detail thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+  .detail tbody { display: table-row-group; }
+  .detail tr { display: table-row; padding: 0; }
+  .detail td { display: table-cell; padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+  .detail td.num { text-align: right; }
+  .detail td::before { content: none; }
+  .detail td.proj { font-size: var(--fs-sm); }
+  .detail tbody tr:last-child td { border-bottom: 0; }
+  .detail tbody tr:hover td { background: var(--surface-2); }
+}
+
+/* CAMBIO 5: respetar a quien desactiva animaciones en su sistema */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">&lt;/&gt;</div>
+      <div>
+        <h1>CodificAr Dev</h1>
+        <p class="sub">Panel operativo · Desarrollo de Software e IA</p>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="tag">Datos de demostración</span>
+      <div class="segmented" role="group" aria-label="Filtrar por período" id="range">
+        <button type="button" data-range="hoy" aria-pressed="false">Hoy</button>
+        <button type="button" data-range="semana" aria-pressed="false">Semana</button>
+        <button type="button" data-range="mes" aria-pressed="true">Mes</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CAMBIO 5 (semántica): el contenido principal va dentro de <main> para que
+       los lectores de pantalla puedan saltar directo a él. -->
+  <main>
+    <!-- KPIs -->
+    <section class="kpis" aria-label="Indicadores clave" id="kpis"></section>
+
+    <!-- Tendencia -->
+    <section class="card" aria-labelledby="trend-title">
+      <div class="card-head">
+        <div>
+          <h2 id="trend-title">Tendencia</h2>
+          <p class="hint" id="trend-hint"></p>
+        </div>
+        <div class="legend">
+          <span><i class="sw"></i>Período actual</span>
+          <span><i class="sw prev"></i>Período anterior</span>
+          <button class="ghost" id="toggle-table" type="button">Ver como tabla</button>
+        </div>
+      </div>
+      <div class="chart-box" id="chart-box">
+        <canvas id="trend" role="img" aria-label="Gráfico de líneas de tendencia del indicador seleccionado"></canvas>
+      </div>
+      <div class="chart-table" id="chart-table"></div>
+    </section>
+
+    <!-- Detalle -->
+    <section class="card" aria-labelledby="detail-title">
+      <div class="card-head">
+        <div>
+          <h2 id="detail-title">Últimas 10 entradas</h2>
+          <p class="hint">Registro de trabajo más reciente, independiente del filtro de período</p>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="detail" role="table">
+          <caption class="sr-only">Últimas 10 entradas de trabajo registradas</caption>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Fecha</th>
+              <th scope="col" role="columnheader">Proyecto</th>
+              <th scope="col" role="columnheader">Cliente</th>
+              <th scope="col" role="columnheader">Tipo</th>
+              <th scope="col" role="columnheader">Responsable</th>
+              <th scope="col" role="columnheader" class="num">Horas</th>
+              <th scope="col" role="columnheader" class="num">Monto</th>
+              <th scope="col" role="columnheader">Estado</th>
+            </tr>
+          </thead>
+          <tbody id="rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>CodificAr Dev · Encode Your Life · Todos los datos de este panel son ficticios</footer>
+</div>
+
+<script>
+/* =========================================================
+   Datos de ejemplo (deterministas, generados por día)
+   — SIN CAMBIOS respecto de la versión 1 —
+   ========================================================= */
+const nf0  = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+const nf1  = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const NOW = new Date();
+const DEMO_HOUR = Math.max(NOW.getHours(), 12);
+const TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+
+const HOUR_W = [0,0,0,0,0,0,0,.01,.04,.09,.11,.11,.07,.06,.09,.11,.11,.10,.06,.03,.01,0,0,0];
+const sum = a => a.reduce((x, y) => x + y, 0);
+
+function distribute(total, weights, rng) {
+  const out = new Array(24).fill(0);
+  const tot = sum(weights);
+  for (let n = 0; n < total; n++) {
+    let r = rng() * tot, h = 0;
+    for (; h < 23; h++) { r -= weights[h]; if (r <= 0) break; }
+    out[h]++;
+  }
+  return out;
+}
+
+function genDay(i) {
+  const date = new Date(TODAY); date.setDate(date.getDate() - i);
+  const seed = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  const rng = mulberry32(seed);
+  const dow = date.getDay();
+  const wf = dow === 0 ? 0.12 : dow === 6 ? 0.28 : 1;
+  const trend = 0.86 + 0.0028 * (59 - i);
+  const noise = () => 0.88 + rng() * 0.24;
+
+  let rev = 2150 * wf * trend * noise();
+  let hrs = 64 * wf * trend * noise();
+  const dep0 = Math.max(0, Math.round(5.2 * wf * trend * noise()));
+
+  let w = HOUR_W.map(x => x * (0.8 + rng() * 0.4));
+  const wTot = sum(w);
+  let frac = 1;
+  if (i === 0) {
+    const upto = sum(w.slice(0, DEMO_HOUR + 1));
+    frac = upto / wTot;
+    w = w.map((x, h) => h > DEMO_HOUR ? 0 : x);
+  }
+  const wn = sum(w);
+  const h = {
+    rev: w.map(x => rev * frac * x / wn),
+    hrs: w.map((x, k) => hrs * frac * (x / wn) * (0.9 + ((k * 7) % 5) * 0.05)),
+    dep: distribute(Math.round(dep0 * frac), w, rng)
+  };
+  return { date, h };
+}
+
+const DAYS = [];
+for (let i = 0; i < 60; i++) DAYS.push(genDay(i));
+const dayTotal = (i, m) => sum(DAYS[i].h[m]);
+
+const PROJECTS = [
+  ['Portal de clientes', 'Logística Andina'], ['ERP a medida', 'Frigorífico del Norte'],
+  ['Chatbot de WhatsApp', 'Clínica Santa Rita'], ['Agente de IA para soporte', 'Retail Norte S.A.'],
+  ['Integración con Odoo', 'Ferretería Central'], ['Automatización con n8n', 'Estudio Contable Paz'],
+  ['App móvil de reparto', 'Logística Andina'], ['Dashboard de BI', 'AgroFinanzas'],
+  ['Clasificador de documentos (IA)', 'Estudio Contable Paz'], ['API de facturación', 'EduTech Sur']
+];
+const TYPES = ['Feature', 'Bugfix', 'Deploy', 'Consultoría IA', 'Soporte', 'Code review'];
+const OWNERS = ['Ale S.', 'Camila R.', 'Tomás V.', 'Lucía F.', 'Mateo G.'];
+const STATUS = [
+  ['ok', 'Entregado', '✓'], ['ok', 'Entregado', '✓'], ['ok', 'Entregado', '✓'],
+  ['rev', 'En revisión', '◔'], ['rev', 'En revisión', '◔'],
+  ['run', 'En curso', '▸'], ['run', 'En curso', '▸'],
+  ['blk', 'Bloqueado', '!']
+];
+
+function genEntries() {
+  const list = [];
+  for (let i = 0; i < 5; i++) {
+    const d = DAYS[i].date;
+    const rng = mulberry32(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() + 7777);
+    const n = 4 + Math.floor(rng() * 4);
+    const maxH = i === 0 ? DEMO_HOUR : 19;
+    for (let k = 0; k < n; k++) {
+      const pr = PROJECTS[Math.floor(rng() * PROJECTS.length)];
+      const hours = Math.round((1 + rng() * 9) * 2) / 2;
+      const rate = 40 + Math.floor(rng() * 5) * 5;
+      const ts = new Date(d);
+      ts.setHours(8 + Math.floor(rng() * Math.max(1, maxH - 7)), Math.floor(rng() * 60));
+      const st = STATUS[Math.floor(rng() * STATUS.length)];
+      list.push({
+        ts, project: pr[0], client: pr[1],
+        type: TYPES[Math.floor(rng() * TYPES.length)],
+        owner: OWNERS[Math.floor(rng() * OWNERS.length)],
+        hours, amount: hours * rate, status: st
+      });
+    }
+  }
+  return list.sort((a, b) => b.ts - a.ts).slice(0, 10);
+}
+const ENTRIES = genEntries();
+
+/* =========================================================
+   Métricas y períodos — SIN CAMBIOS
+   ========================================================= */
+const METRICS = {
+  rev: { label: 'Ingresos facturados', prefix: 'US$ ', suffix: '', fmt: v => nf0.format(v), tick: v => v >= 1000 ? nf1.format(v / 1000).replace(',0', '') + ' k' : nf0.format(v) },
+  hrs: { label: 'Horas facturables',   prefix: '',    suffix: ' h', fmt: v => nf0.format(v), tick: v => nf0.format(v) },
+  dep: { label: 'Deploys a producción', prefix: '',   suffix: '', fmt: v => nf0.format(v), tick: v => nf0.format(v) }
+};
+const RANGES = {
+  hoy:    { title: 'Hoy, por hora', prevName: 'ayer', vs: 'vs. ayer a esta hora' },
+  semana: { title: 'Últimos 7 días', prevName: '7 días previos', vs: 'vs. 7 días previos' },
+  mes:    { title: 'Últimos 30 días', prevName: '30 días previos', vs: 'vs. 30 días previos' }
+};
+
+let state = { range: 'mes', metric: 'rev' };
+const fmtDay = d => d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }).replace('.', '');
+
+function getSeries(range, m) {
+  if (range === 'hoy') {
+    const labels = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + ' h');
+    const cur  = DAYS[0].h[m].map((v, h) => h > DEMO_HOUR ? null : v);
+    const prev = DAYS[1].h[m].slice();
+    const totalCur  = sum(DAYS[0].h[m]);
+    const totalPrev = sum(DAYS[1].h[m].slice(0, DEMO_HOUR + 1));
+    return { labels, cur, prev, prevLabels: labels.map(l => 'ayer ' + l), totalCur, totalPrev };
+  }
+  const n = range === 'semana' ? 7 : 30;
+  const idx = Array.from({ length: n }, (_, k) => n - 1 - k);
+  const cur  = idx.map(i => dayTotal(i, m));
+  const prev = idx.map(i => dayTotal(i + n, m));
+  return {
+    labels: idx.map(i => fmtDay(DAYS[i].date)),
+    prevLabels: idx.map(i => fmtDay(DAYS[i + n].date)),
+    cur, prev, totalCur: sum(cur), totalPrev: sum(prev)
+  };
+}
+
+/* CAMBIO 4: los colores del gráfico se leen de las variables CSS, así hay
+   una única fuente de verdad (antes estaban repetidos como hex en el JS). */
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* =========================================================
+   Render: KPIs
+   (CAMBIO 5: <div> → <p> para el texto; mismo contenido y comportamiento)
+   ========================================================= */
+function renderKpis() {
+  const box = document.getElementById('kpis');
+  box.innerHTML = '';
+  Object.entries(METRICS).forEach(([key, M]) => {
+    const s = getSeries(state.range, key);
+    const pct = s.totalPrev ? (s.totalCur - s.totalPrev) / s.totalPrev * 100 : 0;
+    const cls = Math.abs(pct) < 0.5 ? 'flat' : pct > 0 ? 'up' : 'down';
+    const arrow = cls === 'flat' ? '■' : pct > 0 ? '▲' : '▼';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'kpi';
+    btn.dataset.metric = key;
+    btn.setAttribute('aria-pressed', String(state.metric === key));
+    btn.innerHTML = `
+      <span class="kpi-label">${M.label}</span>
+      <p class="kpi-value">${M.prefix ? `<small>${M.prefix.trim()}</small>` : ''}${M.fmt(s.totalCur)}${M.suffix ? `<small style="margin:0 0 0 4px">${M.suffix.trim()}</small>` : ''}</p>
+      <span class="kpi-foot">
+        <span class="delta ${cls}">${arrow} ${nf1.format(Math.abs(pct))} %</span>
+        <span>${RANGES[state.range].vs}</span>
+      </span>`;
+    btn.addEventListener('click', () => { state.metric = key; renderAll(); });
+    box.appendChild(btn);
+  });
+}
+
+/* =========================================================
+   Render: gráfico (Chart.js)
+   ========================================================= */
+let chart;
+const crosshair = {
+  id: 'crosshair',
+  afterDatasetsDraw(c) {
+    const a = c.tooltip && c.tooltip.getActiveElements();
+    if (!a || !a.length) return;
+    const x = a[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom);
+    ctx.lineWidth = 1; ctx.strokeStyle = css('--text-2'); ctx.setLineDash([4, 4]); ctx.stroke();
+    ctx.restore();
+  }
+};
+
+function renderChart() {
+  const M = METRICS[state.metric];
+  const s = getSeries(state.range, state.metric);
+  const ACCENT = css('--accent'), MUTED = css('--text-2'), SURFACE = css('--surface');
+  const narrow = window.innerWidth < 640;           // CAMBIO 3: menos ticks en celular
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  document.getElementById('trend-title').textContent = `Tendencia · ${M.label}`;
+  document.getElementById('trend-hint').textContent =
+    `${RANGES[state.range].title} · comparado con ${RANGES[state.range].prevName}`;
+
+  const ctx = document.getElementById('trend').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 340);
+  grad.addColorStop(0, ACCENT + '47');
+  grad.addColorStop(1, ACCENT + '00');
+
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: s.labels,
+      datasets: [
+        { label: 'Período actual', data: s.cur, borderColor: ACCENT, backgroundColor: grad, fill: true,
+          borderWidth: 3, tension: 0.32, pointRadius: 0, pointHoverRadius: 6,
+          pointHoverBackgroundColor: ACCENT, pointHoverBorderColor: SURFACE, pointHoverBorderWidth: 2, order: 1 },
+        { label: 'Período anterior', data: s.prev, borderColor: MUTED, borderDash: [6, 5],
+          borderWidth: 2, tension: 0.32, pointRadius: 0, pointHoverRadius: 5,
+          pointHoverBackgroundColor: MUTED, pointHoverBorderColor: SURFACE, pointHoverBorderWidth: 2, order: 2 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: reduceMotion ? 0 : 350 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: css('--bg'), borderColor: css('--border'), borderWidth: 1,
+          titleColor: css('--text'), bodyColor: css('--text'), padding: 12, boxPadding: 6, cornerRadius: 8,
+          titleFont: { size: 14, weight: '600' }, bodyFont: { size: 14 },
+          callbacks: {
+            title: items => items[0].label,
+            label: item => {
+              const v = item.raw;
+              if (v == null) return null;
+              const isCur = item.datasetIndex === 0;
+              const name = isCur ? 'Actual' : `Anterior (${s.prevLabels[item.dataIndex]})`;
+              return ` ${name}: ${M.prefix}${M.fmt(v)}${M.suffix}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false }, border: { color: css('--border') },
+          ticks: { color: MUTED, maxRotation: 0, autoSkip: true,
+                   maxTicksLimit: narrow ? 5 : (state.range === 'semana' ? 7 : 10), font: { size: 12 } }
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: css('--border') }, border: { display: false },
+          ticks: { color: MUTED, padding: 8, font: { size: 12 }, maxTicksLimit: narrow ? 5 : 8,
+                   callback: v => M.prefix.trim() ? M.prefix.trim() + ' ' + M.tick(v) : M.tick(v) + M.suffix }
+        }
+      }
+    },
+    plugins: [crosshair]
+  });
+
+  const rows = s.labels.map((l, i) => `
+    <tr><td>${l}</td>
+    <td class="num">${s.cur[i] == null ? '—' : M.prefix + M.fmt(s.cur[i]) + M.suffix}</td>
+    <td class="num muted">${M.prefix}${M.fmt(s.prev[i])}${M.suffix}</td></tr>`).join('');
+  document.getElementById('chart-table').innerHTML =
+    `<table><thead><tr><th scope="col">${state.range === 'hoy' ? 'Hora' : 'Fecha'}</th><th scope="col" class="num">Actual</th><th scope="col" class="num">Anterior</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/* =========================================================
+   Render: tabla de detalle
+   (CAMBIO 3: cada celda lleva data-label + role="cell" para el modo tarjeta en móvil)
+   ========================================================= */
+function relDate(ts) {
+  const d0 = new Date(ts.getFullYear(), ts.getMonth(), ts.getDate());
+  const diff = Math.round((TODAY - d0) / 86400000);
+  const hm = ts.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const day = diff === 0 ? 'Hoy' : diff === 1 ? 'Ayer' : fmtDay(ts);
+  return `${day} · ${hm}`;
+}
+
+function renderTable() {
+  document.getElementById('rows').innerHTML = ENTRIES.map(e => `
+    <tr role="row">
+      <td role="cell" data-label="Fecha" class="muted">${relDate(e.ts)}</td>
+      <td role="cell" data-label="Proyecto" class="proj">${e.project}</td>
+      <td role="cell" data-label="Cliente">${e.client}</td>
+      <td role="cell" data-label="Tipo"><span class="type">${e.type}</span></td>
+      <td role="cell" data-label="Responsable">${e.owner}</td>
+      <td role="cell" data-label="Horas" class="num">${nf1.format(e.hours)}</td>
+      <td role="cell" data-label="Monto" class="num">US$ ${nf0.format(e.amount)}</td>
+      <td role="cell" data-label="Estado"><span class="status s-${e.status[0]}"><i aria-hidden="true">${e.status[2]}</i>${e.status[1]}</span></td>
+    </tr>`).join('');
+}
+
+/* =========================================================
+   Interacción — SIN CAMBIOS
+   ========================================================= */
+function renderAll() { renderKpis(); renderChart(); }
+
+document.getElementById('range').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-range]');
+  if (!b) return;
+  state.range = b.dataset.range;
+  document.querySelectorAll('#range button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  renderAll();
+});
+
+let tableView = false;
+document.getElementById('toggle-table').addEventListener('click', e => {
+  tableView = !tableView;
+  document.getElementById('chart-box').style.display = tableView ? 'none' : 'block';
+  document.getElementById('chart-table').style.display = tableView ? 'block' : 'none';
+  e.target.textContent = tableView ? 'Ver gráfico' : 'Ver como tabla';
+});
+
+/* CAMBIO 3: al rotar el celular o cambiar el ancho, se recalculan los ticks */
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
+
+renderAll();
+renderTable();
+</script>
+</body>
+</html>
